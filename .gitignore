@@ -1,0 +1,16 @@
+# Downloaded comment data (not source code)
+downloads/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Temp / editor / OS
+*.tmp
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

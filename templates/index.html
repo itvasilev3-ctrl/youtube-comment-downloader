@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube Comment Downloader</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #6a7282; --line: #e3e6ec;
+    --accent: #2f6fed; --accent-ink: #fff; --pass: #1f8a4c; --pass-bg: #e6f5ec;
+    --warn: #a86400; --warn-bg: #fdf2e0; --fail: #c62f2f; --fail-bg: #fdeaea;
+    --info: #4a5568; --info-bg: #eef0f4; --mono: ui-monospace, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161b; --panel: #1c1f26; --text: #e6e8ee; --muted: #9aa1b0; --line: #2c313b;
+      --accent: #5b8cff; --pass: #5fd08f; --pass-bg: #173325; --warn: #f0b35a; --warn-bg: #3a2c14;
+      --fail: #ff7b7b; --fail-bg: #3d1d1d; --info: #b7bdca; --info-bg: #262a33;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--text); }
+  main { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 14px; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; margin-bottom: 18px; }
+  label { font-weight: 600; font-size: 13px; display: block; margin-bottom: 6px; }
+  input[type=text], input[type=password], select {
+    width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px;
+    background: var(--bg); color: var(--text); font: inherit;
+  }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
+  .row > * { flex: 1 1 200px; }
+  .methods { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+  .method { flex: 1 1 260px; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; cursor: pointer; }
+  .method input { margin-right: 8px; }
+  .method.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .method small { display: block; color: var(--muted); font-weight: 400; margin-top: 4px; }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; font-size: 14px; }
+  .check small { color: var(--muted); display: block; }
+  button { font: inherit; font-weight: 600; border-radius: 7px; border: 1px solid var(--line); padding: 9px 16px;
+           background: var(--panel); color: var(--text); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.small { padding: 4px 10px; font-size: 13px; }
+  .hidden { display: none !important; }
+  .err { color: var(--fail); margin-top: 10px; }
+  .bar { height: 10px; background: var(--info-bg); border-radius: 5px; overflow: hidden; margin: 10px 0; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+  .bar.indet > div { width: 30% !important; animation: slide 1.2s infinite ease-in-out; }
+  @keyframes slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+  .nums { display: flex; gap: 22px; flex-wrap: wrap; color: var(--muted); font-size: 14px; }
+  .nums b { color: var(--text); font-variant-numeric: tabular-nums; }
+  pre.log { background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 10px; max-height: 190px;
+            overflow: auto; font: 12px/1.45 var(--mono); margin: 12px 0 0; white-space: pre-wrap; }
+  .badge { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .03em; padding: 2px 8px; border-radius: 99px; text-transform: uppercase; }
+  .s-pass { color: var(--pass); background: var(--pass-bg); }
+  .s-warn { color: var(--warn); background: var(--warn-bg); }
+  .s-fail { color: var(--fail); background: var(--fail-bg); }
+  .s-info { color: var(--info); background: var(--info-bg); }
+  .verdict { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-radius: 8px; margin-bottom: 14px; }
+  .verdict .big { font-size: 26px; font-weight: 800; }
+  .verdict p { margin: 0; }
+  .checks { list-style: none; padding: 0; margin: 0; }
+  .checks li { border-top: 1px solid var(--line); padding: 10px 0; display: grid; grid-template-columns: 70px 1fr; gap: 10px; }
+  .checks .name { font-weight: 600; }
+  .checks .detail { color: var(--muted); font-size: 14px; }
+  details { margin-top: 6px; font-size: 13px; }
+  details table { margin-top: 6px; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .stat { background: var(--bg); border-radius: 8px; padding: 10px 12px; }
+  .stat span { display: block; color: var(--muted); font-size: 12px; }
+  .stat b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .reply td:first-child { padding-left: 26px; }
+  .reply td:first-child::before { content: "↳ "; color: var(--muted); }
+  .ctext { white-space: pre-wrap; word-break: break-word; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .pager { display: flex; gap: 10px; align-items: center; margin-top: 10px; color: var(--muted); font-size: 14px; }
+  .vtitle { font-weight: 700; font-size: 16px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>YouTube Comment Downloader</h1>
+  <p class="sub">Downloads every comment and reply under a video, then verifies that nothing is missing.</p>
+
+  <!-- ===== Start form ===== -->
+  <section class="panel">
+    <form id="form">
+      <label for="url">Video URL or ID</label>
+      <input type="text" id="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" required>
+
+      <div class="methods">
+        <label class="method sel" id="m-scraper"><input type="radio" name="method" value="scraper" checked>
+          Scraper (no API key)
+          <small>Reads comments like the YouTube page does, via yt-dlp. Dates are approximate ("2 years ago").</small></label>
+        <label class="method" id="m-api"><input type="radio" name="method" value="api">
+          YouTube Data API v3
+          <small>Needs a free Google API key. Exact dates; quota is 10,000 units/day (~1 unit per 100 comments).</small></label>
+      </div>
+
+      <div class="row">
+        <div id="keybox" class="hidden">
+          <label for="key">API key</label>
+          <input type="password" id="key" placeholder="AIza..." autocomplete="off">
+        </div>
+        <div>
+          <label for="sort">Order</label>
+          <select id="sort"><option value="new">Newest first</option><option value="top">Top comments</option></select>
+        </div>
+      </div>
+
+      <div style="margin-top:14px" id="crossbox">
+        <label class="check"><input type="checkbox" id="cross">
+          <span>Cross-check pass <small>Downloads the list a second time in the other order and merges anything the first pass missed. Takes twice as long; best proof of completeness.</small></span></label>
+      </div>
+
+      <div class="actions">
+        <button class="primary" id="start" type="submit">Download comments</button>
+      </div>
+      <div class="err" id="formErr"></div>
+    </form>
+  </section>
+
+  <!-- ===== Progress ===== -->
+  <section class="panel hidden" id="jobPanel">
+    <div class="row" style="align-items:center">
+      <div><h2 id="jobTitle" style="margin:0">Downloading…</h2></div>
+      <div style="flex:0 0 auto"><button id="cancel" class="small">Cancel</button></div>
+    </div>
+    <div class="bar" id="bar"><div></div></div>
+    <div class="nums">
+      <span>Downloaded <b id="pDone">0</b></span>
+      <span>YouTube reports <b id="pExp">–</b></span>
+      <span>Elapsed <b id="pTime">0s</b></span>
+      <span>Status <b id="pStatus">running</b></span>
+    </div>
+    <pre class="log" id="log"></pre>
+  </section>
+
+  <!-- ===== Result ===== -->
+  <section class="panel hidden" id="resultPanel">
+    <div class="vtitle" id="rTitle"></div>
+    <div class="meta" id="rMeta" style="margin-bottom:14px"></div>
+    <div id="verdict" class="verdict"></div>
+    <div class="stats" id="stats"></div>
+    <h2>Verification checks</h2>
+    <ul class="checks" id="checks"></ul>
+    <div class="actions">
+      <a id="dlJson"><button>Download JSON</button></a>
+      <a id="dlCsv"><button>Download CSV (Excel)</button></a>
+      <a id="dlMd"><button>Download Markdown (threads)</button></a>
+      <button id="reverify">Re-verify against YouTube now</button>
+    </div>
+    <div class="err" id="rErr"></div>
+  </section>
+
+  <!-- ===== Comment browser ===== -->
+  <section class="panel hidden" id="browserPanel">
+    <h2>Comments</h2>
+    <div class="row">
+      <div style="flex:3 1 300px"><input type="text" id="q" placeholder="Search text, author or comment ID…"></div>
+      <div style="flex:1 1 140px"><select id="kind"><option value="all">All</option><option value="top">Top-level only</option><option value="replies">Replies only</option></select></div>
+    </div>
+    <table style="margin-top:10px">
+      <thead><tr><th>Comment</th><th style="text-align:right">Likes</th><th style="text-align:right">Replies</th></tr></thead>
+      <tbody id="ctable"></tbody>
+    </table>
+    <div class="pager"><button class="small" id="prev">← Prev</button><span id="pinfo"></span><button class="small" id="next">Next →</button></div>
+  </section>
+
+  <!-- ===== History ===== -->
+  <section class="panel">
+    <h2>Saved downloads</h2>
+    <p class="meta" style="margin-top:-8px">Stored in the <code>downloads</code> folder next to the program.</p>
+    <table><thead><tr><th>Video</th><th>Downloaded</th><th style="text-align:right">Comments</th><th>Check</th><th></th></tr></thead>
+      <tbody id="history"><tr><td colspan="5" class="meta">Nothing yet.</td></tr></tbody></table>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = n => (n === null || n === undefined) ? '–' : Number(n).toLocaleString();
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let currentJob = null, currentFile = null, page = 0, timer = null;
+const PAGE = 100;
+
+// ----- form -----
+$('key').value = localStorage.getItem('ytc_key') || '';
+document.querySelectorAll('input[name=method]').forEach(r => r.addEventListener('change', syncMethod));
+function syncMethod() {
+  const m = document.querySelector('input[name=method]:checked').value;
+  $('m-scraper').classList.toggle('sel', m === 'scraper');
+  $('m-api').classList.toggle('sel', m === 'api');
+  $('keybox').classList.toggle('hidden', m !== 'api');
+  $('crossbox').classList.toggle('hidden', m !== 'scraper');
+}
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('formErr').textContent = '';
+  const method = document.querySelector('input[name=method]:checked').value;
+  if (method === 'api') localStorage.setItem('ytc_key', $('key').value.trim());
+  const body = { url: $('url').value, method, api_key: $('key').value, sort: $('sort').value, cross_check: $('cross').checked };
+  const r = await fetch('/api/jobs', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) { $('formErr').textContent = d.error || 'Could not start'; return; }
+  currentJob = d.job_id;
+  $('start').disabled = true;
+  $('jobPanel').classList.remove('hidden');
+  $('resultPanel').classList.add('hidden');
+  $('browserPanel').classList.add('hidden');
+  $('cancel').disabled = false;
+  poll();
+});
+$('cancel').onclick = () => currentJob && fetch(`/api/jobs/${currentJob}/cancel`, { method: 'POST' });
+
+// ----- progress polling -----
+async function poll() {
+  clearTimeout(timer);
+  const r = await fetch(`/api/jobs/${currentJob}`);
+  const j = await r.json();
+  $('pDone').textContent = fmt(j.done);
+  $('pExp').textContent = fmt(j.expected);
+  $('pTime').textContent = j.elapsed < 90 ? `${j.elapsed}s` : `${Math.floor(j.elapsed/60)}m ${Math.round(j.elapsed%60)}s`;
+  $('pStatus').textContent = j.status;
+  $('jobTitle').textContent = j.video && j.video.title ? j.video.title : 'Downloading…';
+  const bar = $('bar');
+  if (j.expected) { bar.classList.remove('indet'); bar.firstElementChild.style.width = Math.min(100, j.done / j.expected * 100) + '%'; }
+  else bar.classList.toggle('indet', j.status === 'running');
+  const log = $('log'), atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+  log.textContent = j.logs.join('\n');
+  if (atBottom) log.scrollTop = log.scrollHeight;
+  if (j.status === 'running') { timer = setTimeout(poll, 1000); return; }
+  $('start').disabled = false;
+  $('cancel').disabled = true;
+  bar.classList.remove('indet');
+  if (j.status === 'done') { bar.firstElementChild.style.width = '100%'; openFile(j.file_id); loadHistory(); }
+  if (j.status === 'error') $('jobTitle').textContent = 'Failed: ' + (j.error || 'unknown error');
+  if (j.status === 'cancelled') $('jobTitle').textContent = 'Cancelled';
+}
+
+// ----- result -----
+async function openFile(fid) {
+  currentFile = fid;
+  const r = await fetch(`/api/files/${fid}`);
+  const s = await r.json();
+  $('rTitle').textContent = s.video.title || s.video.id;
+  $('rMeta').innerHTML = `${esc(s.video.channel || '')} · <a href="${esc(s.video.url)}" target="_blank" rel="noopener">${esc(s.video.url)}</a> · method: ${esc(s.method)} · ${new Date(s.downloaded_at).toLocaleString()}`;
+  $('dlJson').href = `/api/files/${fid}/download/json`;
+  $('dlCsv').href = `/api/files/${fid}/download/csv`;
+  $('dlMd').href = `/api/files/${fid}/download/md`;
+  renderVerification(s.verification);
+  $('resultPanel').classList.remove('hidden');
+  $('browserPanel').classList.remove('hidden');
+  page = 0; loadComments();
+  $('resultPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderVerification(v) {
+  const label = { pass: 'Complete', warn: 'Check', fail: 'Incomplete' }[v.overall];
+  let extra = '';
+  if (v.reverified_at) extra = `<p class="meta">Re-verified ${new Date(v.reverified_at).toLocaleString()} — YouTube now reports ${fmt(v.reported_count)} (was ${fmt(v.reported_count_at_download)} at download).</p>`;
+  $('verdict').className = `verdict s-${v.overall}`;
+  $('verdict').innerHTML = `<div class="big">${label}</div><div><p><b>${esc(v.summary)}</b></p>${extra}</div>`;
+  const st = v.stats;
+  $('stats').innerHTML = [
+    ['Total downloaded', st.total], ['YouTube reports', v.reported_count], ['Top-level comments', st.top_level],
+    ['Replies', st.replies], ['Unique authors', st.unique_authors],
+  ].map(([k, n]) => `<div class="stat"><span>${k}</span><b>${fmt(n)}</b></div>`).join('');
+  $('checks').innerHTML = v.checks.map(c => {
+    let items = '';
+    if (c.items && c.items.length) {
+      if (typeof c.items[0] === 'object') {
+        items = `<details><summary>Show ${c.items.length} thread(s)</summary><table><tr><th>Comment</th><th class="num">YouTube shows</th><th class="num">Downloaded</th></tr>` +
+          c.items.map(t => `<tr><td><a href="#" data-thread="${esc(t.id)}">${esc(t.author || '')}</a> <span class="meta">${esc(t.text)}</span></td><td class="num">${t.exact ? '' : '~'}${fmt(t.reported)}</td><td class="num">${fmt(t.downloaded)}</td></tr>`).join('') + '</table></details>';
+      } else {
+        items = `<details><summary>Show details</summary><pre class="log">${esc(c.items.join('\n'))}</pre></details>`;
+      }
+    }
+    return `<li><div><span class="badge s-${c.status}">${c.status}</span></div><div><div class="name">${esc(c.name)}</div><div class="detail">${esc(c.detail)}</div>${items}</div></li>`;
+  }).join('');
+  document.querySelectorAll('[data-thread]').forEach(a => a.onclick = e => {
+    e.preventDefault(); $('q').value = a.dataset.thread; $('kind').value = 'all'; page = 0; loadComments();
+    $('browserPanel').scrollIntoView({ behavior: 'smooth' });
+  });
+}
+
+$('reverify').onclick = async () => {
+  $('rErr').textContent = ''; $('reverify').disabled = true; $('reverify').textContent = 'Checking YouTube…';
+  try {
+    const r = await fetch(`/api/files/${currentFile}/reverify`, { method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ api_key: localStorage.getItem('ytc_key') || '' }) });
+    const v = await r.json();
+    if (!r.ok) $('rErr').textContent = v.error || 'Failed'; else { renderVerification(v); loadHistory(); }
+  } finally { $('reverify').disabled = false; $('reverify').textContent = 'Re-verify against YouTube now'; }
+};
+
+// ----- comment browser -----
+let qTimer;
+$('q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(() => { page = 0; loadComments(); }, 300); });
+$('kind').onchange = () => { page = 0; loadComments(); };
+$('prev').onclick = () => { if (page > 0) { page--; loadComments(); } };
+$('next').onclick = () => { page++; loadComments(); };
+async function loadComments() {
+  const p = new URLSearchParams({ offset: page * PAGE, limit: PAGE, q: $('q').value, kind: $('kind').value });
+  const r = await fetch(`/api/files/${currentFile}/comments?${p}`);
+  const d = await r.json();
+  $('ctable').innerHTML = d.items.map(c => `<tr class="${c.parent_id ? 'reply' : ''}">
+      <td><div class="meta"><b>${esc(c.author)}</b>${c.is_uploader ? ' · creator' : ''}${c.is_pinned ? ' · pinned' : ''}${c.is_hearted ? ' · ♥' : ''} · ${esc(c.published_is_estimate ? c.time_text : (c.published || '').slice(0, 16).replace('T', ' '))}</div>
+      <div class="ctext">${esc(c.text)}</div></td>
+      <td class="num">${fmt(c.like_count)}</td><td class="num">${c.parent_id ? '' : fmt(c.reply_count_reported)}</td></tr>`).join('')
+    || '<tr><td colspan="3" class="meta">No comments match.</td></tr>';
+  const pages = Math.max(1, Math.ceil(d.total / PAGE));
+  $('pinfo').textContent = `Page ${page + 1} of ${pages} · ${fmt(d.total)} comments`;
+  $('prev').disabled = page === 0; $('next').disabled = page + 1 >= pages;
+}
+
+// ----- history -----
+async function loadHistory() {
+  const r = await fetch('/api/files');
+  const list = await r.json();
+  if (!list.length) return;
+  $('history').innerHTML = list.map(s => `<tr>
+      <td>${esc(s.video.title || s.video.id)}<div class="meta">${esc(s.video.channel || '')} · ${esc(s.method)}</div></td>
+      <td class="meta">${new Date(s.downloaded_at).toLocaleString()}</td>
+      <td class="num">${fmt(s.verification.stats.total)}${s.verification.reported_count != null ? ` <span class="meta">/ ${fmt(s.verification.reported_count)}</span>` : ''}</td>
+      <td><span class="badge s-${s.verification.overall}">${s.verification.overall}</span></td>
+      <td style="white-space:nowrap"><button class="small" data-open="${esc(s.file_id)}">Open</button>
+        <a href="/api/files/${esc(s.file_id)}/download/csv"><button class="small">CSV</button></a>
+        <a href="/api/files/${esc(s.file_id)}/download/json"><button class="small">JSON</button></a>
+        <a href="/api/files/${esc(s.file_id)}/download/md"><button class="small">MD</button></a></td></tr>`).join('');
+  document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openFile(b.dataset.open));
+}
+loadHistory();
+</script>
+</body>
+</html>
